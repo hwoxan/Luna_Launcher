@@ -249,7 +249,7 @@ class MainActivity : Activity() {
     private var ground = Color.WHITE
     private var cardRest = intArrayOf(Color.WHITE, Color.WHITE)
     private var cardLit = cardRest
-    private var accentColor = 0xFFBB86FC.toInt() // Default purple
+    private var accentColor = 0xFFC084FC.toInt() // Default Hyvo purple
 
     // Caches for frequently created drawables to avoid GC pressure on focus changes
     private val rimCardCache = mutableMapOf<String, Baked>()
@@ -264,6 +264,7 @@ class MainActivity : Activity() {
     private lateinit var watchScroll: View
     private lateinit var allApps: View
     private lateinit var allAppsGrid: GridLayout
+    private lateinit var allAppsSearch: EditText
     private lateinit var wifi: ImageView
 
     private var resumed = false
@@ -304,6 +305,14 @@ class MainActivity : Activity() {
         watchScroll = findViewById(R.id.watchScroll)
         allApps = findViewById(R.id.allApps)
         allAppsGrid = findViewById(R.id.allAppsGrid)
+        allAppsSearch = findViewById(R.id.allAppsSearch)
+        allAppsSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (allApps.visibility == View.VISIBLE) populateAllApps(s?.toString().orEmpty())
+            }
+        })
         wifi = findViewById(R.id.wifi)
         findViewById<View>(R.id.sourcesButton).visibility = if (sources.isEmpty()) View.GONE else View.VISIBLE
         applyTheme()
@@ -742,6 +751,8 @@ class MainActivity : Activity() {
         ground = if (dark) DARK_BG else 0xFFF3F5F7.toInt()
         findViewById<View>(R.id.root).setBackgroundColor(ground)
         allApps.setBackgroundColor(ground)
+        allAppsSearch.setTextColor(fg)
+        allAppsSearch.setHintTextColor(fg and 0x00FFFFFF or 0x80000000.toInt())
         for (id in intArrayOf(R.id.clock, R.id.date, R.id.appsTitle, R.id.watchTitle, R.id.allAppsTitle, R.id.rowLabel, R.id.weather)) {
             findViewById<TextView>(id).setTextColor(fg)
         }
@@ -821,7 +832,9 @@ class MainActivity : Activity() {
 
     private fun decodeWallpaper(choice: String): Bitmap? {
         BUNDLED_WALLPAPERS[choice.removePrefix("res:")]?.let { res ->
-            return BitmapFactory.decodeResource(resources, res)
+            return BitmapFactory.decodeResource(resources, res, BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })
         }
         // fitWallpaper's bitmap is mutable: the fades are painted onto it.
         val bmp = when {
@@ -1326,6 +1339,10 @@ class MainActivity : Activity() {
                 }
             }) +
             listOf(R.string.updates, R.string.lock_layout).map { it to rows[it]!! } +
+            (-1001 to page("Liberar memória RAM", getMemUsage()) {
+                freeBackgroundRam()
+                renderSettings(-1001)
+            }) +
             listOfNotNull(if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) null
                 else R.string.preview_home_setup to page(getString(R.string.preview_home_setup)) { closeLauncherSettings(); previewHomeSetup() })
         showPage(getString(R.string.luna_settings), top.map { it.second }, maxOf(0, top.indexOfFirst { it.first == at }), back = null)
@@ -2337,10 +2354,20 @@ class MainActivity : Activity() {
     // ---------- all apps ----------
 
     private fun openAllApps() {
+        allAppsSearch.setText("")
+        populateAllApps("")
+        allApps.visibility = View.VISIBLE
+        homeFocusable(false)
+        allAppsGrid.getChildAt(0)?.requestFocus() ?: allAppsSearch.requestFocus()
+    }
+
+    private fun populateAllApps(query: String) {
         allAppsGrid.removeAllViews()
         val gap = dp(10)
         val width = (resources.displayMetrics.widthPixels - dp(96) - gap * 5) / 6
-        for (a in sortedApps()) {
+        val q = query.trim()
+        val filtered = if (q.isEmpty()) sortedApps() else sortedApps().filter { it.label.contains(q, ignoreCase = true) }
+        for (a in filtered) {
             val t = appTile(a) // holding OK here pins it to the row (see onHold)
             allAppsGrid.addView(t, GridLayout.LayoutParams().apply {
                 this.width = width
@@ -2348,9 +2375,6 @@ class MainActivity : Activity() {
                 setMargins(0, 0, gap, gap)
             })
         }
-        allApps.visibility = View.VISIBLE
-        homeFocusable(false)
-        allAppsGrid.getChildAt(0)?.requestFocus()
     }
 
     private fun closeAllApps() {
@@ -2695,6 +2719,38 @@ class MainActivity : Activity() {
         } catch (e: Exception) { return "ROM: --" }
     }
 
+    private fun getLocalIp(): String {
+        try {
+            val ifaces = java.net.NetworkInterface.getNetworkInterfaces() ?: return "--"
+            while (ifaces.hasMoreElements()) {
+                val nif = ifaces.nextElement()
+                if (!nif.isUp || nif.isLoopback) continue
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is java.net.Inet4Address && !addr.isLoopbackAddress) {
+                        return addr.hostAddress ?: "--"
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return "--"
+    }
+
+    private fun freeBackgroundRam() {
+        val am = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
+        var killed = 0
+        for (a in apps) {
+            if (a.pkg == packageName || a.pkg.startsWith(HDMI)) continue
+            try {
+                am.killBackgroundProcesses(a.pkg)
+                killed++
+            } catch (_: Exception) {}
+        }
+        System.gc()
+        Toast.makeText(this, "RAM otimizada ($killed apps em 2º plano) · ${getMemUsage()}", Toast.LENGTH_SHORT).show()
+    }
+
     // ---------- continue watching (Android TV Watch Next) ----------
 
     private fun refreshWatchNext() {
@@ -2888,7 +2944,7 @@ class MainActivity : Activity() {
         override fun run() {
             if (prefs.getBoolean("show_monitor", false)) {
                 val view = watchRow.getChildAt(0) as? TextView
-                view?.text = "${getCpuUsage()}  ·  ${getMemUsage()}  ·  ${getStorageUsage()}"
+                view?.text = "${getCpuUsage()}  ·  ${getMemUsage()}  ·  ${getStorageUsage()}  ·  IP ${getLocalIp()}"
                 ui.postDelayed(this, 5000)
             }
         }
@@ -2900,7 +2956,7 @@ class MainActivity : Activity() {
             watchTitle.visibility = View.VISIBLE
             watchScroll.visibility = View.VISIBLE
             watchRow.removeAllViews()
-            val monitorView = labelNoEllipse("${getCpuUsage()}  ·  ${getMemUsage()}  ·  ${getStorageUsage()}", 16f)
+            val monitorView = labelNoEllipse("${getCpuUsage()}  ·  ${getMemUsage()}  ·  ${getStorageUsage()}  ·  IP ${getLocalIp()}", 16f)
             monitorView.gravity = Gravity.CENTER
             watchRow.addView(monitorView, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             ui.removeCallbacks(monitorTick)
@@ -3232,7 +3288,7 @@ class MainActivity : Activity() {
 
         // Accent color choices for focus highlights
         private val ACCENT_COLORS = mapOf(
-            "purple" to 0xFFBB86FC.toInt(),
+            "purple" to 0xFFC084FC.toInt(),
             "blue" to 0xFF2196F3.toInt(),
             "red" to 0xFFF44336.toInt(),
             "dark_subtle" to 0xFF4A4A4A.toInt()

@@ -250,10 +250,26 @@
                 android:id="@+id/allAppsTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="10dp"
                 android:fontFamily="sans-serif"
                 android:text="@string/all_apps"
                 android:textSize="20sp" />
+
+            <EditText
+                android:id="@+id/allAppsSearch"
+                android:layout_width="320dp"
+                android:layout_height="40dp"
+                android:layout_marginBottom="14dp"
+                android:background="#26FFFFFF"
+                android:hint="Buscar aplicativo..."
+                android:imeOptions="actionSearch|flagNoExtractUi"
+                android:inputType="text"
+                android:maxLines="1"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textColor="#FFF1F2F6"
+                android:textColorHint="#99F1F2F6"
+                android:textSize="14sp" />
 
             <GridLayout
                 android:id="@+id/allAppsGrid"

@@ -166,7 +166,12 @@ internal fun fitWallpaper(open: () -> InputStream): Bitmap? {
     val cropW = minOf(w, h * 16 / 9)
     var sample = 1
     while (cropW / (sample * 2) >= WALL_W) sample *= 2
-    val decoded = open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+    val decoded = open().use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        })
+    } ?: return null
     val upright = if (rotation == 0) decoded else
         Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, Matrix().apply { postRotate(rotation.toFloat()) }, true)
             .also { decoded.recycle() }
@@ -174,7 +179,7 @@ internal fun fitWallpaper(open: () -> InputStream): Bitmap? {
     val ch = cw * 9 / 16
     val left = (upright.width - cw) / 2
     val top = (upright.height - ch) / 2
-    val out = Bitmap.createBitmap(WALL_W, WALL_H, Bitmap.Config.ARGB_8888)
+    val out = Bitmap.createBitmap(WALL_W, WALL_H, Bitmap.Config.RGB_565)
     Canvas(out).drawBitmap(upright, Rect(left, top, left + cw, top + ch), Rect(0, 0, WALL_W, WALL_H), Paint(Paint.FILTER_BITMAP_FLAG))
     upright.recycle()
     return out

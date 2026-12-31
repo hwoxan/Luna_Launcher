@@ -8,6 +8,13 @@ Após atualizar, um cartão na tela inicial mostra as 3 primeiras entradas.
 - Escreva instruções como comandos.
 - Comece cada entrada com "- ".
 
+## 2.0
+
+- **Busca rápida de apps.** Filtre seus aplicativos em tempo real na tela Todos os Apps.
+- **Menos RAM no papel de parede.** Decodifica papéis de parede em RGB_565, usando metade da memória gráfica.
+- **IP e Limpeza de RAM.** Monitor do Sistema exibe o IP da TV e adiciona botão para liberar memória.
+- **Roxo Hyvo.** Cor de destaque roxa atualizada para #C084FC.
+
 ## 1.12
 
 - **README e Changelog.** Agora disponíveis em Português.
